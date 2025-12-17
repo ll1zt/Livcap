@@ -274,18 +274,34 @@ final class SpeechRecognitionManager: ObservableObject {
     // MARK: - Session Management (Concise)
     
     @MainActor
-    private func startNewSession() {
+    private func startNewSession(forceOnDevice: Bool = false) {
         guard let speechRecognizer = speechRecognizer, speechRecognizer.isAvailable else {
             logger.error("❌ Cannot start session: recognizer unavailable")
             return
         }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        
+        // Enable server-side recognition by default, unless forced on-device
+        if #available(macOS 10.15, *) {
+            request.requiresOnDeviceRecognition = forceOnDevice
+        }
+        
         recognitionRequest = request
         recognitionTask = speechRecognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self = self else { return }
             Task {
                 if let error = error {
+                    // Auto-fallback logic: if online failed, try offline
+                    let nsError = error as NSError
+                    // Common error codes for network/server issues: 1101, 1110, 203, or kAFAssistantErrorDomain
+                    if !forceOnDevice && (nsError.code == 1101 || nsError.code == 1110 || nsError.code == 203) {
+                        self.logger.warning("⚠️ Online recognition failed, falling back to on-device mode...")
+                        self.stopCurrentSession()
+                        self.startNewSession(forceOnDevice: true)
+                        return
+                    }
+                    
                     await self.updateStatus("Recognition error: \(error.localizedDescription)")
                     self.speechEventsContinuation?.yield(.error(error))
                     return
@@ -297,7 +313,7 @@ final class SpeechRecognitionManager: ObservableObject {
             }
         }
         sessionStartTime = Date()
-        logger.info("♻️ Session started")
+        logger.info("♻️ Session started (OnDevice: \(forceOnDevice))")
     }
     
     @MainActor
