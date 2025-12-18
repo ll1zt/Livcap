@@ -64,19 +64,11 @@ final class WhisperLiveEngine: NSObject, SpeechEngine, URLSessionWebSocketDelega
         Task { @MainActor in
             self.isRecording = false
             self.statusText = "Disconnected"
-            
-            // Finalize any remaining transcription
-            if !currentTranscription.isEmpty {
-                finalizeTranscription(currentTranscription)
-            }
         }
     }
     
     func processAudioFrame(_ audioFrame: AudioFrameWithVAD) {
         guard isRecording, let webSocketTask = webSocketTask else { return }
-        
-        // WLK requires Int16 PCM. We use our new extension.
-        // We send all frames to let server-side VAD handle the logic.
         guard let pcmData = audioFrame.buffer.toInt16Data() else { return }
         
         let message = URLSessionWebSocketTask.Message.data(pcmData)
@@ -102,13 +94,10 @@ final class WhisperLiveEngine: NSObject, SpeechEngine, URLSessionWebSocketDelega
             
             switch result {
             case .success(let message):
-                switch message {
-                case .string(let text):
+                if case .string(let text) = message {
                     self.handleJsonResponse(text)
-                default:
-                    break
                 }
-                self.receiveMessage() // Continue listening
+                self.receiveMessage() 
                 
             case .failure(let error):
                 self.logger.error("❌ WebSocket receive error: \(error.localizedDescription)")
@@ -123,23 +112,22 @@ final class WhisperLiveEngine: NSObject, SpeechEngine, URLSessionWebSocketDelega
         do {
             if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 
-                // 1. Handle Real-time buffer
-                if let bufferText = json["buffer_transcription"] as? String {
-                    Task { @MainActor in
+                // 1. 处理实时增量文本 (buffer_transcription)
+                let bufferText = (json["buffer_transcription"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                
+                // 2. 处理已确认的行数组 (lines)
+                let serverLines = json["lines"] as? [[String: Any]] ?? []
+
+                Task { @MainActor in
+                    // 更新实时缓冲区
+                    if self.currentTranscription != bufferText {
                         self.currentTranscription = bufferText
                         self.speechEventsContinuation?.yield(.transcriptionUpdate(bufferText))
                     }
-                }
-                
-                // 2. Handle Finalized lines (Server-side segmentation)
-                if let lines = json["lines"] as? [[String: Any]], !lines.isEmpty {
-                    Task { @MainActor in
-                        for line in lines {
-                            if let text = line["text"] as? String {
-                                let speaker = line["speaker"] as? String
-                                self.finalizeTranscription(text, speakerId: speaker)
-                            }
-                        }
+                    
+                    // 动态对齐历史记录
+                    if !serverLines.isEmpty {
+                        self.updateCaptionHistory(with: serverLines)
                     }
                 }
             }
@@ -149,24 +137,44 @@ final class WhisperLiveEngine: NSObject, SpeechEngine, URLSessionWebSocketDelega
     }
     
     @MainActor
-    private func finalizeTranscription(_ text: String, speakerId: String? = nil) {
-        let entry = CaptionEntry(
-            id: UUID(),
-            text: text,
-            confidence: 1.0,
-            speakerId: speakerId
-        )
-        self.captionHistory.append(entry)
+    private func updateCaptionHistory(with serverLines: [[String: Any]]) {
+        var updatedHistory: [CaptionEntry] = []
+        var addedNewSentence = false
         
-        // Trigger UI update
-        self.speechEventsContinuation?.yield(.sentenceFinalized(text))
+        for line in serverLines {
+            guard let text = (line["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+            let speaker = line["speaker"] as? String
+            
+            // 尝试在现有历史中寻找匹配（通过文本内容，WLK 暂无全局 ID）
+            // 这样可以保留 UUID，防止 UI 闪烁和滚动中断
+            if let existing = self.captionHistory.first(where: { $0.text == text }) {
+                updatedHistory.append(existing)
+            } else {
+                // 发现新句子
+                let newEntry = CaptionEntry(
+                    id: UUID(),
+                    text: text,
+                    confidence: 1.0,
+                    speakerId: speaker
+                )
+                updatedHistory.append(newEntry)
+                addedNewSentence = true
+                self.speechEventsContinuation?.yield(.sentenceFinalized(text))
+                logger.info("📝 FINALIZED NEW SENTENCE: \(text)")
+            }
+        }
         
-        // Clear current buffer after server-side finalization
-        self.currentTranscription = ""
+        // 只有当内容确实发生变化时才更新（增加/修正）
+        if addedNewSentence || updatedHistory.count != self.captionHistory.count {
+            self.captionHistory = updatedHistory
+            
+            // 一旦句子进入 lines (finalized)，就清空实时 buffer，防止重合显示
+            self.currentTranscription = ""
+        }
         
-        // Limit history size
-        if captionHistory.count > 50 {
-            captionHistory.removeFirst()
+        // 限制历史长度
+        if captionHistory.count > 100 {
+            captionHistory.removeFirst(captionHistory.count - 100)
         }
     }
     
