@@ -7,9 +7,8 @@
 
 import Foundation
 import Combine
-import Speech
+import SwiftUI
 import AVFoundation
-import Accelerate
 import os.log
 
 protocol CaptionViewModelProtocol: ObservableObject {
@@ -20,12 +19,15 @@ protocol CaptionViewModelProtocol: ObservableObject {
 /// CaptionViewModel for real-time speech recognition with switchable engines
 final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
     
-    // MARK: - Published Properties for UI
+    // MARK: - Constants
+    private let engineModeKey = "speechEngineMode"
+    private let wlkAddressKey = "wlkServerAddress"
     
+    // MARK: - Published Properties for UI
     @Published private(set) var isRecording = false
     @Published var statusText: String = "Ready to record"
-    @Published var engineMode: SpeechEngineMode = .appleNative
-    @Published var wlkServerAddress: String = "ws://localhost:8000/asr"
+    @Published var engineMode: SpeechEngineMode
+    @Published var wlkServerAddress: String
     
     // Direct boolean flags
     var isMicrophoneEnabled: Bool { audioCoordinator.isMicrophoneEnabled }
@@ -45,7 +47,7 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
     private var audioStreamTask: Task<Void, Never>?
     
     // MARK: - Logging
-    private let logger = Logger(subsystem: "com.livcap.audio", category: "CaptionViewModel")
+    private let logger = Logger(subsystem: "com.livcap.ui", category: "CaptionViewModel")
     
     // MARK: - Initialization
     
@@ -53,21 +55,28 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
         self.audioCoordinator = audioCoordinator
         self.speechProcessor = speechProcessor
         
+        // 1. Load initial values from UserDefaults
+        let savedModeString = UserDefaults.standard.string(forKey: engineModeKey) ?? SpeechEngineMode.appleNative.rawValue
+        self.engineMode = SpeechEngineMode(rawValue: savedModeString) ?? .appleNative
+        self.wlkServerAddress = UserDefaults.standard.string(forKey: wlkAddressKey) ?? "ws://localhost:8000/asr"
+        
+        // 2. Initialize with correct engine
+        handleEngineModeChange(self.engineMode)
+        
         setupBindings()
     }
     
     private func setupBindings() {
-        // Subscribe to audio coordinator changes
+        // Sync recording state from coordinator
         audioCoordinator.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.manageRecordingState()
-                self?.updateStatus()
                 self?.objectWillChange.send()
             }
             .store(in: &cancellables)
             
-        // Subscribe to changes from SpeechProcessor
+        // Sync changes from SpeechProcessor
         speechProcessor.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -75,11 +84,26 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
             }
             .store(in: &cancellables)
             
-        // Observe engine mode changes
+        // Observe engine mode changes: Save & Switch
         $engineMode
             .dropFirst()
             .sink { [weak self] newMode in
-                self?.handleEngineModeChange(newMode)
+                guard let self = self else { return }
+                UserDefaults.standard.set(newMode.rawValue, forKey: self.engineModeKey)
+                self.handleEngineModeChange(newMode)
+            }
+            .store(in: &cancellables)
+            
+        // Observe address changes: Save & Restart WLK if active
+        $wlkServerAddress
+            .dropFirst()
+            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { [weak self] newAddress in
+                guard let self = self else { return }
+                UserDefaults.standard.set(newAddress, forKey: self.wlkAddressKey)
+                if self.engineMode == .whisperLive {
+                    self.handleEngineModeChange(.whisperLive)
+                }
             }
             .store(in: &cancellables)
     }
@@ -94,7 +118,7 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
         }
         speechProcessor.switchEngine(to: newEngine)
         objectWillChange.send()
-        logger.info("♻️ Engine mode changed to \(mode.rawValue)")
+        logger.info("♻️ Engine mode/address updated: \(mode.rawValue) at \(self.wlkServerAddress)")
     }
     
     // MARK: - Audio Control Methods
@@ -151,19 +175,6 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
         speechProcessor.stopProcessing()
     }
     
-    private func updateStatus() {
-        if !isRecording {
-            self.statusText = "Ready"
-        } else {
-            switch (self.isMicrophoneEnabled, self.isSystemAudioEnabled) {
-            case (false, false): self.statusText = "Ready"
-            case (true, false): self.statusText = "MIC:ON"
-            case (false, true): self.statusText = "SYS:ON"
-            case (true, true): self.statusText = "MIC:ON | SYS:ON"
-            }
-        }
-    }
-
     func clearCaptions() {
         speechProcessor.clearCaptions()
     }
