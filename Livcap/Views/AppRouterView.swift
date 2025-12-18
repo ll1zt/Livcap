@@ -33,7 +33,7 @@ struct AppRouterView: View {
     
     private func initializeApp() {
         hasInitialized = true
-        debugLog("🚀 AppRouter Initializing - Safe UI Restore Mode")
+        debugLog("🚀 AppRouter Initializing - Ultra Minimal Mode")
         
         permissionManager.checkDeniedPermissionsOnLoad()
         
@@ -50,31 +50,19 @@ struct AppRouterView: View {
             return
         }
 
-        // --- 优雅地实现无边框胶囊样式 (避免崩溃) ---
+        // --- 彻底移除顶部 Bar：使用真正的 borderless ---
         
-        // 1. 安全地更新 StyleMask：保留全屏标志位以防止崩溃
-        var newMask: NSWindow.StyleMask = [.titled, .fullSizeContentView, .resizable, .miniaturizable]
-        if window.styleMask.contains(.fullScreen) {
-            newMask.insert(.fullScreen)
-        }
-        window.styleMask = newMask
+        // 1. 设置样式掩码为真正的无边框
+        // 注意：不手动添加 .titled，这样系统就不会预留顶部标题栏空间
+        window.styleMask = [.borderless, .resizable, .miniaturizable]
         
-        // 2. 隐藏标题栏文字和背景
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        
-        // 3. 隐藏原生红绿灯按钮 (实现真正的胶囊感)
-        window.standardWindowButton(.closeButton)?.isHidden = true
-        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        window.standardWindowButton(.zoomButton)?.isHidden = true
-
-        // 4. 背景透明化与圆角
+        // 2. 视觉特征
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.hasShadow = false
-        window.isMovableByWindowBackground = true
+        window.hasShadow = true // 开启阴影可以让纯透明窗口更容易被系统捕捉
+        window.isMovableByWindowBackground = true // 允许通过背景拖动
 
-        // 5. 初始尺寸与位置（黄金比例）
+        // 3. 初始尺寸与位置
         let screen = self.getFocusedScreen()
         let width = screen.frame.width * 0.618
         let height: CGFloat = 100
@@ -83,18 +71,19 @@ struct AppRouterView: View {
         
         window.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: NSSize(width: width, height: height)), display: true)
         
-        // 6. 内容层切圆角 (核心美学)
+        // 4. 内容层切圆角
         if let contentView = window.contentView {
             contentView.wantsLayer = true
             contentView.layer?.cornerRadius = 26
             contentView.layer?.masksToBounds = true
         }
         
-        // 7. 置顶并显示
+        // 5. 强制激活并显示 (解决 borderless 窗口不出现的关键)
         window.level = .floating
+        window.setIsVisible(true)
         window.makeKeyAndOrderFront(nil)
         
-        debugLog("✅ Safe Floating capsule window is now visible")
+        debugLog("✅ Ultra-minimal borderless window is now visible")
     }
     
     private func bringWindowToFront() {
