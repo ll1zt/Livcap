@@ -20,11 +20,11 @@ enum SpeechEvent: Sendable {
     case error(Error)
 }
 
-// MARK: - SpeechRecognitionManager
+// MARK: - SpeechRecognitionManager (Apple Native Implementation)
 
-final class SpeechRecognitionManager: ObservableObject {
+final class SpeechRecognitionManager: ObservableObject, SpeechEngine {
     
-    // MARK: - Published Properties
+    // MARK: - Published Properties (SpeechEngine Protocol)
     
     @Published private(set) var isRecording = false
     @Published var currentTranscription: String = ""
@@ -116,7 +116,7 @@ final class SpeechRecognitionManager: ObservableObject {
         }
     }
     
-    // MARK: - Public Interface
+    // MARK: - Public Interface (SpeechEngine Protocol)
     
     func startRecording() async throws {
         guard let speechRecognizer = speechRecognizer, speechRecognizer.isAvailable else {
@@ -133,7 +133,7 @@ final class SpeechRecognitionManager: ObservableObject {
             throw error
         }
         
-        logger.info("🔴 STARTING SPEECH RECOGNITION ENGINE")
+        logger.info("🔴 STARTING SPEECH RECOGNITION ENGINE (NATIVE)")
         
         // Cancel any existing task
         recognitionTask?.cancel()
@@ -162,7 +162,7 @@ final class SpeechRecognitionManager: ObservableObject {
     }
     
     func stopRecording() {
-        logger.info("⏹️ STOPPING SPEECH RECOGNITION ENGINE")
+        logger.info("⏹️ STOPPING SPEECH RECOGNITION ENGINE (NATIVE)")
         
         guard isRecording else { return }
         
@@ -198,17 +198,11 @@ final class SpeechRecognitionManager: ObservableObject {
         logger.info("✅ SPEECH RECOGNITION ENGINE STOPPED")
     }
     
-    func appendAudioBuffer(_ buffer: AVAudioPCMBuffer) {
-        guard isRecording, let recognitionRequest = recognitionRequest else { return }
-        recognitionRequest.append(buffer)
-    }
-
-    func appendAudioBufferWithVAD(_ audioFrame: AudioFrameWithVAD) {
+    func processAudioFrame(_ audioFrame: AudioFrameWithVAD) {
         guard isRecording, let recognitionRequest = recognitionRequest else { return }
 
         // Log frame info before appending buffer
         if isLoggerOn {
-            
             let sourceString = audioFrame.source.rawValue.uppercased()
             let vadValue = audioFrame.vadResult.rmsEnergy
             let isSpeechString = audioFrame.isSpeech ? "SPEECH" : "SILENCE"
@@ -373,7 +367,8 @@ final class SpeechRecognitionManager: ObservableObject {
         let entry = CaptionEntry(
             id: UUID(),
             text: text,
-            confidence: 1.0 // SFSpeechRecognizer doesn't provide confidence scores
+            confidence: 1.0,
+            speakerId: "Native" // Default speaker for native engine
         )
         captionHistory.append(entry)
         
