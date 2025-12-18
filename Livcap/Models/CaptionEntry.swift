@@ -13,11 +13,13 @@ struct CaptionEntry: Identifiable, Sendable {
     let id: UUID
     let text: String
     let confidence: Float? // Optional confidence score
+    let speakerId: String? // Optional speaker identification for WLK
     
-    init(id: UUID = UUID(), text: String, confidence: Float? = nil) {
+    init(id: UUID = UUID(), text: String, confidence: Float? = nil, speakerId: String? = nil) {
         self.id = id
         self.text = text
         self.confidence = confidence
+        self.speakerId = speakerId
     }
 }
 
