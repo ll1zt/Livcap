@@ -20,7 +20,8 @@ struct CaptionView: View {
     @State private var firstContentAnimationOffset: CGFloat = 30
     @State private var firstContentAnimationOpacity: Double = 0
     
-    private let opacityLevel: Double = 0.7
+    // 提高不透明度，使 UI 更加统一稳重
+    private let opacityLevel: Double = 0.95 
 
     init() {
         _captionViewModel = StateObject(wrappedValue: CaptionViewModel())
@@ -29,21 +30,21 @@ struct CaptionView: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                // Transparent background with blur
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                // 1. 统一的背景容器：覆盖全窗口，确保整体性
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .fill(Color.backgroundColor)
-                    .background(.ultraThinMaterial, in: Rectangle())
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .opacity(opacityLevel)
                 
+                // 2. 内容层
                 VStack(spacing: 0) {
-                    // Adaptive layout based on window height
                     if geometry.size.height <= 100 {
                         compactLayout(geometry: geometry)
                     } else {
                         expandedLayout(geometry: geometry)
                     }
                     
-                    // Settings Panel (Quick toggle for WLK)
+                    // 设置面板
                     if showSettings {
                         settingsPanel
                             .transition(.move(edge: .top).combined(with: .opacity))
@@ -53,8 +54,10 @@ struct CaptionView: View {
         }
         .frame(minWidth: 400, minHeight: 45)
         .onHover { hovering in
-            isHovering = hovering
-            showWindowControls = hovering
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isHovering = hovering
+                showWindowControls = hovering
+            }
         }
         .onDisappear {
             if captionViewModel.isMicrophoneEnabled {
@@ -80,24 +83,24 @@ struct CaptionView: View {
                 firstContentAnimationOffset: $firstContentAnimationOffset,
                 firstContentAnimationOpacity: $firstContentAnimationOpacity
             )
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 10)
             
             controlButtons()
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 16)
+        .frame(maxHeight: .infinity)
     }
     
     @ViewBuilder
     private func expandedLayout(geometry: GeometryProxy) -> some View {
         VStack(spacing: 0) {
+            // 顶栏：不再透明，直接融合在整体背景中
             HStack {
                 WindowControlButtons(isVisible: $showWindowControls)
                 
-                // Status indicator for WLK
                 if captionViewModel.engineMode == .whisperLive {
                     Text(captionViewModel.engineStatusText)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundColor(.blue)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
@@ -111,14 +114,14 @@ struct CaptionView: View {
             .padding(.horizontal, 20)
             .frame(height: 50)
             
+            // 主内容区
             CaptionContentView(
                 captionViewModel: captionViewModel,
                 hasShownFirstContentAnimation: $hasShownFirstContentAnimation,
                 firstContentAnimationOffset: $firstContentAnimationOffset,
                 firstContentAnimationOpacity: $firstContentAnimationOpacity
             )
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
+            .padding(.bottom, 10)
         }
     }
 
@@ -152,10 +155,12 @@ struct CaptionView: View {
             }
         }
         .padding(20)
-        .background(Color.backgroundColor.opacity(0.9))
+        .background(Color.backgroundColor.opacity(0.95))
+        .cornerRadius(20)
+        .padding(10)
     }
 
-    // MARK: - Window Management Functions
+    // MARK: - Window Management
     
     private func toggleWindowPinning() {
         guard let window = NSApplication.shared.windows.first else { return }
@@ -170,13 +175,12 @@ struct CaptionView: View {
     
     @ViewBuilder
     private func controlButtons() -> some View {
-        HStack(spacing: 8) {
-            // Settings Toggle
+        HStack(spacing: 12) {
             CircularControlButton(
                 image: .system("gearshape"),
                 helpText: "Engine Settings",
                 isActive: showSettings,
-                action: { withAnimation { showSettings.toggle() } }
+                action: { withAnimation(.spring()) { showSettings.toggle() } }
             )
 
             CircularControlButton(
@@ -204,6 +208,5 @@ struct CaptionView: View {
             )
         }
         .opacity(isHovering ? 1.0 : 0.0)
-        .animation(.easeInOut(duration: 0.2), value: isHovering)
     }
 }
