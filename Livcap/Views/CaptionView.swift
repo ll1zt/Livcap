@@ -7,13 +7,13 @@
 import SwiftUI
 import AppKit
 
-
 struct CaptionView: View {
     
     @StateObject private var captionViewModel: CaptionViewModel
     @State private var isPinned = false
     @State private var isHovering = false
     @State private var showWindowControls = false
+    @State private var showSettings = false
     
     // Animation state for first content appearance
     @State private var hasShownFirstContentAnimation = false
@@ -21,10 +21,6 @@ struct CaptionView: View {
     @State private var firstContentAnimationOpacity: Double = 0
     
     private let opacityLevel: Double = 0.7
-    
-    private let engineExamples=CoreAudioTapEngineExamples()
-    
-
 
     init() {
         _captionViewModel = StateObject(wrappedValue: CaptionViewModel())
@@ -39,13 +35,19 @@ struct CaptionView: View {
                     .background(.ultraThinMaterial, in: Rectangle())
                     .opacity(opacityLevel)
                 
-                // Adaptive layout based on window height
-                if geometry.size.height <= 100 {
-                    // Small height: Single row layout
-                    compactLayout(geometry: geometry)
-                } else {
-                    // Larger height: Traditional layout with controls at top, content below
-                    expandedLayout(geometry: geometry)
+                VStack(spacing: 0) {
+                    // Adaptive layout based on window height
+                    if geometry.size.height <= 100 {
+                        compactLayout(geometry: geometry)
+                    } else {
+                        expandedLayout(geometry: geometry)
+                    }
+                    
+                    // Settings Panel (Quick toggle for WLK)
+                    if showSettings {
+                        settingsPanel
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                 }
             }
         }
@@ -54,18 +56,7 @@ struct CaptionView: View {
             isHovering = hovering
             showWindowControls = hovering
         }
-        .onAppear {
-
-            // Test CoreAudioTapEngine when view appears
-            if #available(macOS 14.4, *) {
-//                engineExamples.startSystemAudioCapture()
-
-
-            }
-        }
-
         .onDisappear {
-            // Stop all audio sources when window closes
             if captionViewModel.isMicrophoneEnabled {
                 captionViewModel.toggleMicrophone()
             }
@@ -80,20 +71,17 @@ struct CaptionView: View {
     @ViewBuilder
     private func compactLayout(geometry: GeometryProxy) -> some View {
         HStack(spacing: 0) {
-            // Window control buttons (left side)
             WindowControlButtons(isVisible: $showWindowControls)
-                .frame(width: 80) // Fixed width for buttons
+                .frame(width: 80)
             
-            // Centered content area with auto-scroll
             CaptionContentView(
                 captionViewModel: captionViewModel,
                 hasShownFirstContentAnimation: $hasShownFirstContentAnimation,
                 firstContentAnimationOffset: $firstContentAnimationOffset,
                 firstContentAnimationOpacity: $firstContentAnimationOpacity
             )
-            .padding(.horizontal, 20) // Equal margins on both sides
+            .padding(.horizontal, 20)
             
-            // Right side buttons: system audio, mic and pin (removed recording button)
             controlButtons()
         }
         .padding(.horizontal, 20)
@@ -103,45 +91,78 @@ struct CaptionView: View {
     @ViewBuilder
     private func expandedLayout(geometry: GeometryProxy) -> some View {
         VStack(spacing: 0) {
-            // Top section with window controls and pin button
             HStack {
-                // Window control buttons (left side)
                 WindowControlButtons(isVisible: $showWindowControls)
+                
+                // Status indicator for WLK
+                if captionViewModel.engineMode == .whisperLive {
+                    Text(captionViewModel.engineStatusText)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.blue)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.blue.opacity(0.1)))
+                }
                 
                 Spacer()
                 
-                // Right side buttons: system audio, mic and pin (removed recording button)
                 controlButtons()
             }
             .padding(.horizontal, 20)
-            .padding(.top, 0)
             .frame(height: 50)
             
-            // Main content area with auto-scroll
             CaptionContentView(
                 captionViewModel: captionViewModel,
                 hasShownFirstContentAnimation: $hasShownFirstContentAnimation,
                 firstContentAnimationOffset: $firstContentAnimationOffset,
                 firstContentAnimationOpacity: $firstContentAnimationOpacity
             )
-            .padding(.horizontal, 20) // Equal margins on both sides for centering
+            .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
     }
 
-
+    // MARK: - Settings Panel
     
+    private var settingsPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            
+            HStack {
+                Text("Engine Mode:")
+                    .font(.headline)
+                
+                Picker("", selection: $captionViewModel.engineMode) {
+                    ForEach(SpeechEngineMode.allCases, id: \.self) {
+                        Text($0.rawValue).tag($0)
+                    }
+                }
+                .pickerStyle(SegmentedPickerStyle())
+                .frame(width: 200)
+            }
+            
+            if captionViewModel.engineMode == .whisperLive {
+                HStack {
+                    Text("WLK Address:")
+                        .font(.headline)
+                    TextField("ws://...", text: $captionViewModel.wlkServerAddress)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .font(.system(.body, design: .monospaced))
+                }
+            }
+        }
+        .padding(20)
+        .background(Color.backgroundColor.opacity(0.9))
+    }
+
     // MARK: - Window Management Functions
     
     private func toggleWindowPinning() {
         guard let window = NSApplication.shared.windows.first else { return }
-        
         if isPinned {
-            // Pin window: Set to floating level to keep it on top
             window.level = .floating
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         } else {
-            // Unpin window: Set to normal level
             window.level = .normal
             window.collectionBehavior = [.canJoinAllSpaces]
         }
@@ -150,6 +171,14 @@ struct CaptionView: View {
     @ViewBuilder
     private func controlButtons() -> some View {
         HStack(spacing: 8) {
+            // Settings Toggle
+            CircularControlButton(
+                image: .system("gearshape"),
+                helpText: "Engine Settings",
+                isActive: showSettings,
+                action: { withAnimation { showSettings.toggle() } }
+            )
+
             CircularControlButton(
                 image: .system(captionViewModel.isMicrophoneEnabled ? "mic.fill" : "mic.slash.fill"),
                 helpText: "Toggle Microphone",
@@ -178,14 +207,3 @@ struct CaptionView: View {
         .animation(.easeInOut(duration: 0.2), value: isHovering)
     }
 }
-
-#Preview("Light Mode") {
-    CaptionView()
-        .preferredColorScheme(.light)
-}
-
-#Preview("Dark Mode") {
-    CaptionView()
-        .preferredColorScheme(.dark)
-}
-
