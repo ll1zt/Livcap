@@ -30,7 +30,7 @@ struct CaptionView: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                // 1. 统一的背景容器：覆盖全窗口，确保整体性
+                // 1. 统一的背景容器
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .fill(Color.backgroundColor)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -77,6 +77,11 @@ struct CaptionView: View {
             WindowControlButtons(isVisible: $showWindowControls)
                 .frame(width: 80)
             
+            if captionViewModel.engineMode == .whisperLive {
+                statusLabel
+                    .padding(.leading, -10) // 紧贴控制按钮
+            }
+            
             CaptionContentView(
                 captionViewModel: captionViewModel,
                 hasShownFirstContentAnimation: $hasShownFirstContentAnimation,
@@ -94,17 +99,11 @@ struct CaptionView: View {
     @ViewBuilder
     private func expandedLayout(geometry: GeometryProxy) -> some View {
         VStack(spacing: 0) {
-            // 顶栏：不再透明，直接融合在整体背景中
             HStack {
                 WindowControlButtons(isVisible: $showWindowControls)
                 
                 if captionViewModel.engineMode == .whisperLive {
-                    Text(captionViewModel.engineStatusText)
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(.blue)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.blue.opacity(0.1)))
+                    statusLabel
                 }
                 
                 Spacer()
@@ -114,7 +113,6 @@ struct CaptionView: View {
             .padding(.horizontal, 20)
             .frame(height: 50)
             
-            // 主内容区
             CaptionContentView(
                 captionViewModel: captionViewModel,
                 hasShownFirstContentAnimation: $hasShownFirstContentAnimation,
@@ -123,6 +121,16 @@ struct CaptionView: View {
             )
             .padding(.bottom, 10)
         }
+    }
+    
+    private var statusLabel: some View {
+        Text(captionViewModel.engineStatusText)
+            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .foregroundColor(.blue)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Color.blue.opacity(0.1)))
+            .opacity(isHovering ? 1.0 : 0.0) // 与工具栏显隐同步
     }
 
     // MARK: - Settings Panel
