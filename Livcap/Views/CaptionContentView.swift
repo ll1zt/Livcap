@@ -23,8 +23,9 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
         ScrollViewReader { proxy in
             ZStack(alignment: .trailing) {
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        // 1. 顶部安全占位符：防止文字较少时被红绿灯挡住
+                    // 切换为 VStack 以增强滚动定位的可靠性
+                    VStack(alignment: .leading, spacing: 8) {
+                        // 1. 顶部安全占位符
                         Spacer().frame(height: 50)
                         
                         // Caption history
@@ -70,19 +71,21 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
                                 .opacity(isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOpacity : 1.0)
                         }
                         
-                        // 2. 底部锚点占位符：稍微增加一点高度防止最后一行被底边切断
+                        // 2. 底部锚点占位符
                         Color.clear
-                            .frame(height: 30)
+                            .frame(height: 40)
                             .id("bottomAnchor")
                     }
                     .padding(.horizontal, 16)
-                    // 移除底部冗余 padding，由 bottomAnchor 承载
-                    .padding(.top, 0)
-                    .padding(.bottom, 0) 
                     .background(
                         GeometryReader { geo -> Color in
                             DispatchQueue.main.async {
-                                self.contentHeight = geo.size.height
+                                let height = geo.size.height
+                                if self.contentHeight != height {
+                                    self.contentHeight = height
+                                    // 内容高度变化时（如换行），强制滚动到底部
+                                    scrollToBottom(proxy: proxy)
+                                }
                                 self.scrollOffset = geo.frame(in: .named("scroll")).minY
                             }
                             return Color.clear
@@ -92,9 +95,7 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
                 .coordinateSpace(name: "scroll")
                 .background(
                     GeometryReader { geo -> Color in
-                        DispatchQueue.main.async {
-                            self.visibleHeight = geo.size.height
-                        }
+                        DispatchQueue.main.async { self.visibleHeight = geo.size.height }
                         return Color.clear
                     }
                 )
@@ -120,29 +121,35 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { isScrolling = false }
             }
             .onChange(of: captionViewModel.currentTranscription) { _ in
-                // 3. 高频更新时的顺滑滚动优化：
-                // 针对实时文字，使用更短、更灵敏的动画
+                // 实时文字变动时，即时滚动
                 if !captionViewModel.currentTranscription.isEmpty {
                     if !hasShownFirstContentAnimation && captionViewModel.captionHistory.isEmpty {
                         triggerFirstContentAnimation()
                     }
-                    
-                    withAnimation(.interactiveSpring(response: 0.25, dampingFraction: 0.8, blendDuration: 0.1)) {
-                        proxy.scrollTo("bottomAnchor", anchor: .bottom)
-                    }
+                    scrollToBottom(proxy: proxy)
                 }
             }
             .onChange(of: captionViewModel.captionHistory.count) { _ in
-                // 4. 换行时的确认滚动：
-                // 当新行确认时，稍微延迟以等待渲染完成，确保滚动到底部
+                // 历史记录增加时，平滑滚动
                 if !captionViewModel.captionHistory.isEmpty && !hasShownFirstContentAnimation {
                     triggerFirstContentAnimation()
                 }
-                
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                        proxy.scrollTo("bottomAnchor", anchor: .bottom)
-                    }
+                scrollToBottom(proxy: proxy, animated: true)
+            }
+        }
+    }
+    
+    private func scrollToBottom(proxy: ScrollViewProxy, animated: Bool = false) {
+        // 使用更稳健的异步调用确保布局已完成
+        DispatchQueue.main.async {
+            if animated {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    proxy.scrollTo("bottomAnchor", anchor: .bottom)
+                }
+            } else {
+                // 实时文字更新使用极短动画，提升跟手感
+                withAnimation(.interactiveSpring(response: 0.15, dampingFraction: 0.9)) {
+                    proxy.scrollTo("bottomAnchor", anchor: .bottom)
                 }
             }
         }
