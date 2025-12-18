@@ -4,8 +4,6 @@
 //
 //  Created by Rongwei Ji on 6/9/25.
 //
-// CaptionViewmodel is conductor role in the caption view for the main function
-//
 
 import Foundation
 import Combine
@@ -19,21 +17,24 @@ protocol CaptionViewModelProtocol: ObservableObject {
     var currentTranscription: String { get }
 }
 
-/// CaptionViewModel for real-time speech recognition using SFSpeechRecognizer
+/// CaptionViewModel for real-time speech recognition with switchable engines
 final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
     
     // MARK: - Published Properties for UI
     
     @Published private(set) var isRecording = false
     @Published var statusText: String = "Ready to record"
+    @Published var engineMode: SpeechEngineMode = .appleNative
+    @Published var wlkServerAddress: String = "ws://localhost:8000/asr"
     
-    // Direct boolean flags - simplified approach
+    // Direct boolean flags
     var isMicrophoneEnabled: Bool { audioCoordinator.isMicrophoneEnabled }
     var isSystemAudioEnabled: Bool { audioCoordinator.isSystemAudioEnabled }
 
     // Forwarded from SpeechProcessor
     var captionHistory: [CaptionEntry] { speechProcessor.captionHistory }
     var currentTranscription: String { speechProcessor.currentTranscription }
+    var engineStatusText: String { speechProcessor.statusText }
     
     // MARK: - Private Properties
     private let audioCoordinator: AudioCoordinator
@@ -52,7 +53,11 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
         self.audioCoordinator = audioCoordinator
         self.speechProcessor = speechProcessor
         
-        // Subscribe to audio coordinator changes and manage recording state
+        setupBindings()
+    }
+    
+    private func setupBindings() {
+        // Subscribe to audio coordinator changes
         audioCoordinator.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -69,16 +74,33 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
                 self?.objectWillChange.send()
             }
             .store(in: &cancellables)
+            
+        // Observe engine mode changes
+        $engineMode
+            .dropFirst()
+            .sink { [weak self] newMode in
+                self?.handleEngineModeChange(newMode)
+            }
+            .store(in: &cancellables)
+    }
+    
+    private func handleEngineModeChange(_ mode: SpeechEngineMode) {
+        let newEngine: any SpeechEngine
+        switch mode {
+        case .appleNative:
+            newEngine = SpeechRecognitionManager()
+        case .whisperLive:
+            newEngine = WhisperLiveEngine(serverURL: wlkServerAddress)
+        }
+        speechProcessor.switchEngine(to: newEngine)
+        objectWillChange.send()
+        logger.info("♻️ Engine mode changed to \(mode.rawValue)")
     }
     
     // MARK: - Audio Control Methods
     
     private func enableMicrophoneWithPermissionCheck() {
-        // Check permissions before enabling microphone
         if permissionManager.hasEssentialPermissionsDenied() {
-            logger.warning("🚫 Microphone enable cancelled - essential permissions denied")
-            
-            // Open system settings for denied permissions
             if permissionManager.isMicrophoneDenied() {
                 permissionManager.openSystemSettingsForMicPermission()
             } else if permissionManager.isSpeechRecognitionDenied() {
@@ -86,52 +108,32 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
             }
             return
         }
-        
-        logger.info("🎤 Enabling microphone - permissions granted")
         audioCoordinator.enableMicrophone()
     }
     
     func toggleMicrophone() {
-        if isMicrophoneEnabled {
-            audioCoordinator.disableMicrophone()
-        } else {
-            enableMicrophoneWithPermissionCheck()
-        }
+        if isMicrophoneEnabled { audioCoordinator.disableMicrophone() }
+        else { enableMicrophoneWithPermissionCheck() }
     }
     
     func toggleSystemAudio() {
-        if isSystemAudioEnabled {
-            audioCoordinator.disableSystemAudio()
-        } else {
-            audioCoordinator.enableSystemAudio()
-        }
-    }
-    
-    // MARK: - Auto Speech Recognition Management
-    
-    private func manageRecordingState() {
-        let shouldBeRecording = self.isMicrophoneEnabled || self.isSystemAudioEnabled
-        
-        logger.info("🔄 REACTIVE STATE CHECK: mic=\(self.isMicrophoneEnabled), sys=\(self.isSystemAudioEnabled), shouldRecord=\(shouldBeRecording), isRecording=\(self.isRecording)")
-        
-        if shouldBeRecording && !isRecording {
-            startRecording()
-        } else if !shouldBeRecording && isRecording {
-            stopRecording()
-        }
+        if isSystemAudioEnabled { audioCoordinator.disableSystemAudio() }
+        else { audioCoordinator.enableSystemAudio() }
     }
     
     // MARK: - Recording Lifecycle
     
+    private func manageRecordingState() {
+        let shouldBeRecording = self.isMicrophoneEnabled || self.isSystemAudioEnabled
+        if shouldBeRecording && !isRecording { startRecording() }
+        else if !shouldBeRecording && isRecording { stopRecording() }
+    }
+    
     private func startRecording() {
         guard !isRecording else { return }
-        logger.info("🔴 STARTING RECORDING SESSION")
         isRecording = true
-        
-        // Start the speech processor
         speechProcessor.startProcessing()
         
-        // Start consuming the audio stream
         audioStreamTask = Task {
             let stream = audioCoordinator.audioFrameStream()
             for await frame in stream {
@@ -143,43 +145,26 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
     
     private func stopRecording() {
         guard isRecording else { return }
-        logger.info("🛑 STOPPING RECORDING SESSION")
         isRecording = false
-        
-        // Terminate the audio stream task
         audioStreamTask?.cancel()
         audioStreamTask = nil
-        
-        // Stop the speech processor
         speechProcessor.stopProcessing()
     }
-    
-    // Removed: Stream restart handling no longer needed
-    
-    // MARK: - Helper Functions
     
     private func updateStatus() {
         if !isRecording {
             self.statusText = "Ready"
         } else {
             switch (self.isMicrophoneEnabled, self.isSystemAudioEnabled) {
-            case (false, false):
-                self.statusText = "Ready"
-            case (true, false):
-                self.statusText = "MIC:ON"
-            case (false, true):
-                self.statusText = "SYS:ON"
-            case (true, true):
-                self.statusText = "MIC:ON | SYS:ON"
+            case (false, false): self.statusText = "Ready"
+            case (true, false): self.statusText = "MIC:ON"
+            case (false, true): self.statusText = "SYS:ON"
+            case (true, true): self.statusText = "MIC:ON | SYS:ON"
             }
         }
-        logger.info("📊 STATUS UPDATE: \(self.statusText)")
     }
 
-    // MARK: - Public Interface
-    
     func clearCaptions() {
         speechProcessor.clearCaptions()
-        logger.info("🗑️ CLEARED ALL CAPTIONS")
     }
 }
