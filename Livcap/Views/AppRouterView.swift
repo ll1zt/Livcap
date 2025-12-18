@@ -6,7 +6,7 @@
 //
 
 import SwiftUI
-import AVFoundation
+import AppKit
 
 struct AppRouterView: View {
     @StateObject private var permissionManager = PermissionManager.shared
@@ -14,133 +14,101 @@ struct AppRouterView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Warning banner for denied permissions (appears at top if needed)
+            // 1. 权限警告横幅
             PermissionWarningBanner(permissionManager: permissionManager)
             
-            // Always show CaptionView (no more permission blocking)
+            // 2. 字幕主内容
             CaptionView()
-                .onAppear {
-                    if !hasInitialized {
-                        configureInitialCaptionWindow()
-                    }
-                }
         }
         .onAppear {
-            initializeApp()
+            if !hasInitialized {
+                initializeApp()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            // App regained focus - recheck for permission changes
-            debugLog("App became active - rechecking denied permissions")
             permissionManager.checkDeniedPermissionsOnLoad()
+            bringWindowToFront()
         }
     }
     
     private func initializeApp() {
-        guard !hasInitialized else { return }
         hasInitialized = true
+        debugLog("🚀 AppRouter Initializing - Safe UI Restore Mode")
         
-        debugLog("AppRouter Initializing - new simple flow")
-        
-        // Check for denied permissions (for warning banner)
         permissionManager.checkDeniedPermissionsOnLoad()
         
-        // Configure window appearance
+        // 延迟执行以等待 SwiftUI 窗口对象创建完成
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            configureWindowAppearance()
+            configureFloatingWindow()
         }
     }
     
-    // MARK: - Window Configuration Methods
-    
-    private func configureInitialCaptionWindow() {
-        debugLog("Configuring initial caption window")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            guard let window = NSApplication.shared.windows.first else { return }
-            
-            // Set initial compact size
-            let newSize = NSSize(width: 400, height: 45)
-            
-            // Position at bottom center
-            let screen = self.getFocusedScreen()
-            let x = screen.frame.minX + (screen.frame.width - newSize.width) / 2
-            let y = self.calculateYPositionAboveDock(screen: screen, windowHeight: newSize.height)
-            
-            let newFrame = NSRect(origin: NSPoint(x: x, y: y), size: newSize)
-            window.setFrame(newFrame, display: true, animate: false)
-            
-            // Set resizable constraints for caption window
-            window.minSize = NSSize(width: 400, height: 45)
-            window.maxSize = NSSize(width: 2000, height: 800)
+    private func configureFloatingWindow() {
+        // 锁定主窗口
+        guard let window = NSApplication.shared.windows.first(where: { $0.identifier?.rawValue == nil || !$0.identifier!.rawValue.contains("about") }) else {
+            debugLog("❌ Main window not found")
+            return
         }
-    }
-    
-    private func getFocusedScreen() -> NSScreen {
-        // Get the screen where the mouse cursor is currently located
-        let mouseLocation = NSEvent.mouseLocation
+
+        // --- 优雅地实现无边框胶囊样式 (避免崩溃) ---
         
-        // Find the screen that contains the mouse cursor
-        for screen in NSScreen.screens {
-            if screen.frame.contains(mouseLocation) {
-                return screen
-            }
+        // 1. 安全地更新 StyleMask：保留全屏标志位以防止崩溃
+        var newMask: NSWindow.StyleMask = [.titled, .fullSizeContentView, .resizable, .miniaturizable]
+        if window.styleMask.contains(.fullScreen) {
+            newMask.insert(.fullScreen)
         }
+        window.styleMask = newMask
         
-        // Fallback to main screen if mouse is not on any screen
-        return NSScreen.main ?? NSScreen.screens.first ?? NSScreen.main!
-    }
-    
-    private func calculateYPositionAboveDock(screen: NSScreen, windowHeight: CGFloat) -> CGFloat {
-        let fullFrame = screen.frame
-        let visibleFrame = screen.visibleFrame
-        
-        // Check if Dock is visible on this screen
-        let dockHeight = fullFrame.height - visibleFrame.height
-        
-        if dockHeight > 0 {
-            // Dock is visible, position above it
-            return visibleFrame.minY + 10
-        } else {
-            // No Dock visible, use bottom margin
-            return fullFrame.minY + 20
-        }
-    }
-    
-    private func configureWindowAppearance() {
-        guard let window = NSApplication.shared.windows.first else { return }
-        
-        // Hide the titlebar completely
-        window.styleMask = [.borderless, .resizable,.miniaturizable]
-        
-        // Make title bar transparent and match content background
+        // 2. 隐藏标题栏文字和背景
+        window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.isMovableByWindowBackground = true
         
-        // Set window background to match content
-        window.backgroundColor = NSColor(Color.backgroundColor).withAlphaComponent(0.75)
-        
-        // Make the window movable by dragging anywhere on it
-        window.isMovableByWindowBackground = true
-        
-        // Add rounded corners to the window using layer
+        // 3. 隐藏原生红绿灯按钮 (实现真正的胶囊感)
+        window.standardWindowButton(.closeButton)?.isHidden = true
+        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        window.standardWindowButton(.zoomButton)?.isHidden = true
+
+        // 4. 背景透明化与圆角
         window.isOpaque = false
+        window.backgroundColor = .clear
         window.hasShadow = false
-        window.backgroundColor = NSColor.clear
+        window.isMovableByWindowBackground = true
+
+        // 5. 初始尺寸与位置（黄金比例）
+        let screen = self.getFocusedScreen()
+        let width = screen.frame.width * 0.618
+        let height: CGFloat = 100
+        let x = screen.frame.minX + (screen.frame.width - width) / 2
+        let y = screen.visibleFrame.minY + 40 
         
-        // Set the window's content view to have rounded corners
+        window.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: NSSize(width: width, height: height)), display: true)
+        
+        // 6. 内容层切圆角 (核心美学)
         if let contentView = window.contentView {
             contentView.wantsLayer = true
             contentView.layer?.cornerRadius = 26
             contentView.layer?.masksToBounds = true
         }
+        
+        // 7. 置顶并显示
+        window.level = .floating
+        window.makeKeyAndOrderFront(nil)
+        
+        debugLog("✅ Safe Floating capsule window is now visible")
+    }
+    
+    private func bringWindowToFront() {
+        if let window = NSApplication.shared.windows.first(where: { $0.identifier?.rawValue == nil || !$0.identifier!.rawValue.contains("about") }) {
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+    
+    private func getFocusedScreen() -> NSScreen {
+        let mouseLocation = NSEvent.mouseLocation
+        return NSScreen.screens.first { $0.frame.contains(mouseLocation) } ?? NSScreen.main ?? NSScreen.screens[0]
     }
 }
 
-// MARK: - Debug Helper
-
 private func debugLog(_ message: String) {
     print("🟡 [AppRouter] \(message)")
-}
-
-#Preview {
-    AppRouterView()
 }
