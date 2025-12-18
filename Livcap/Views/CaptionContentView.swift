@@ -2,9 +2,6 @@
 //  CaptionContentView.swift
 //  Livcap
 //
-//  Extracted shared caption content from CaptionView
-//  Handles all caption display, scrolling, and animation logic
-//
 
 import SwiftUI
 
@@ -26,117 +23,125 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
         ScrollViewReader { proxy in
             ZStack(alignment: .trailing) {
                 ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    // Caption history (older sentences at top)
-                    ForEach(captionViewModel.captionHistory.indices, id: \.self) { index in
-                        let entry = captionViewModel.captionHistory[index]
-                        let isFirstContent = index == 0 && captionViewModel.currentTranscription.isEmpty
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        // 1. 顶部安全占位符：防止文字较少时被红绿灯挡住
+                        Spacer().frame(height: 50)
                         
-                        Text(entry.text)
-                            .font(.system(size: 22, weight: .medium, design: .rounded))
-                            .foregroundColor(.primary)
-                            .lineSpacing(7)
+                        // Caption history
+                        ForEach(captionViewModel.captionHistory.indices, id: \.self) { index in
+                            let entry = captionViewModel.captionHistory[index]
+                            let isFirstContent = index == 0 && captionViewModel.currentTranscription.isEmpty
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                if let speaker = entry.speakerId, speaker != "Native" {
+                                    Text("Speaker \(speaker)")
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundColor(.secondary)
+                                        .padding(.horizontal, 4)
+                                        .background(Capsule().fill(Color.secondary.opacity(0.2)))
+                                }
+                                
+                                Text(entry.text)
+                                    .font(.system(size: 22, weight: .medium, design: .rounded))
+                                    .foregroundColor(.primary)
+                                    .lineSpacing(7)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                             .padding(.horizontal, 20)
                             .padding(.vertical, 1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.clear)
-                                    .opacity(opacityLevel)
-                            )
                             .offset(y: isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOffset : 0)
                             .opacity(isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOpacity : 1.0)
-                    }
-                    
-                    // Current transcription (real-time at bottom)
-                    if !captionViewModel.currentTranscription.isEmpty {
-                        let isFirstContent = captionViewModel.captionHistory.isEmpty
+                            .id(entry.id)
+                        }
                         
-                        Text(captionViewModel.currentTranscription+"...")
-                            .font(.system(size: 22, weight: .medium, design: .rounded))
-                            .foregroundColor(.primary)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 1)
-                            .lineSpacing(7)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .id("currentTranscription")
-                            .offset(y: isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOffset : 0)
-                            .opacity(isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOpacity : 1.0)
+                        // Current transcription
+                        if !captionViewModel.currentTranscription.isEmpty {
+                            let isFirstContent = captionViewModel.captionHistory.isEmpty
+                            
+                            Text(captionViewModel.currentTranscription + "...")
+                                .font(.system(size: 22, weight: .medium, design: .rounded))
+                                .foregroundColor(.primary)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 1)
+                                .lineSpacing(7)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id("currentTranscription")
+                                .offset(y: isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOffset : 0)
+                                .opacity(isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOpacity : 1.0)
+                        }
+                        
+                        // 2. 底部锚点占位符：稍微增加一点高度防止最后一行被底边切断
+                        Color.clear
+                            .frame(height: 30)
+                            .id("bottomAnchor")
                     }
+                    .padding(.horizontal, 16)
+                    // 移除底部冗余 padding，由 bottomAnchor 承载
+                    .padding(.top, 0)
+                    .padding(.bottom, 0) 
+                    .background(
+                        GeometryReader { geo -> Color in
+                            DispatchQueue.main.async {
+                                self.contentHeight = geo.size.height
+                                self.scrollOffset = geo.frame(in: .named("scroll")).minY
+                            }
+                            return Color.clear
+                        }
+                    )
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 16)
+                .coordinateSpace(name: "scroll")
                 .background(
                     GeometryReader { geo -> Color in
                         DispatchQueue.main.async {
-                            self.contentHeight = geo.size.height
-                            self.scrollOffset = geo.frame(in: .named("scroll")).minY
+                            self.visibleHeight = geo.size.height
                         }
                         return Color.clear
                     }
                 )
-            }
-            .coordinateSpace(name: "scroll")
-            .background(
-                GeometryReader { geo -> Color in
-                    DispatchQueue.main.async {
-                        self.visibleHeight = geo.size.height
-                    }
-                    return Color.clear
-                }
-            )
-            
-            // Custom Scrollbar
-            if contentHeight > visibleHeight {
-                let thumbHeight = max(20, visibleHeight * (visibleHeight / contentHeight))
-                let scrollRatio = visibleHeight / contentHeight
-                let thumbOffset = -scrollOffset * scrollRatio
                 
-                Capsule()
-                    .fill(Color.primary.opacity(0.6))
-                    .frame(width: 4, height: thumbHeight)
-                    .offset(y: max(0, min(visibleHeight - thumbHeight, thumbOffset)))
-                    .padding(.trailing, 4)
-                    .opacity(isScrolling ? 1 : 0) // Hide when not scrolling if desired, or keep visible
-                    .animation(.easeInOut(duration: 0.2), value: isScrolling)
-                    // Align to top-trailing
-                    .frame(maxHeight: .infinity, alignment: .top)
-            }
-            
+                // Custom Scrollbar
+                if contentHeight > visibleHeight {
+                    let thumbHeight = max(20, visibleHeight * (visibleHeight / contentHeight))
+                    let scrollRatio = visibleHeight / contentHeight
+                    let thumbOffset = -scrollOffset * scrollRatio
+                    
+                    Capsule()
+                        .fill(Color.primary.opacity(0.6))
+                        .frame(width: 4, height: thumbHeight)
+                        .offset(y: max(0, min(visibleHeight - thumbHeight, thumbOffset)))
+                        .padding(.trailing, 4)
+                        .opacity(isScrolling ? 1 : 0)
+                        .animation(.easeInOut(duration: 0.2), value: isScrolling)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
             }
             .onChange(of: scrollOffset) { _ in
-                // Show scrollbar when scrolling
                 isScrolling = true
-                
-                // Auto hide after delay
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    isScrolling = false
-                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { isScrolling = false }
             }
-            .onChange(of: captionViewModel.currentTranscription) {
-                // Trigger first content animation for currentTranscription
-                if !captionViewModel.currentTranscription.isEmpty && !hasShownFirstContentAnimation && captionViewModel.captionHistory.isEmpty {
-                    triggerFirstContentAnimation()
-                }
-                
+            .onChange(of: captionViewModel.currentTranscription) { _ in
+                // 3. 高频更新时的顺滑滚动优化：
+                // 针对实时文字，使用更短、更灵敏的动画
                 if !captionViewModel.currentTranscription.isEmpty {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        proxy.scrollTo("currentTranscription", anchor: .bottom)
+                    if !hasShownFirstContentAnimation && captionViewModel.captionHistory.isEmpty {
+                        triggerFirstContentAnimation()
+                    }
+                    
+                    withAnimation(.interactiveSpring(response: 0.25, dampingFraction: 0.8, blendDuration: 0.1)) {
+                        proxy.scrollTo("bottomAnchor", anchor: .bottom)
                     }
                 }
             }
-            .onChange(of: captionViewModel.captionHistory.count) {
-                // Trigger first content animation for first caption history entry
+            .onChange(of: captionViewModel.captionHistory.count) { _ in
+                // 4. 换行时的确认滚动：
+                // 当新行确认时，稍微延迟以等待渲染完成，确保滚动到底部
                 if !captionViewModel.captionHistory.isEmpty && !hasShownFirstContentAnimation {
                     triggerFirstContentAnimation()
                 }
                 
-                // Auto-scroll when new caption is added
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    if let lastEntry = captionViewModel.captionHistory.last {
-                        withAnimation(.easeOut(duration: 0.3)) {
-                            proxy.scrollTo(lastEntry.id, anchor: .bottom)
-                        }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                        proxy.scrollTo("bottomAnchor", anchor: .bottom)
                     }
                 }
             }
@@ -145,67 +150,10 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
     
     private func triggerFirstContentAnimation() {
         guard !hasShownFirstContentAnimation else { return }
-        
         withAnimation(.spring(response: 0.6, dampingFraction: 0.8, blendDuration: 0.1)) {
             firstContentAnimationOffset = 0
             firstContentAnimationOpacity = 1.0
         }
-        
         hasShownFirstContentAnimation = true
     }
 }
-
-// MARK: - Preview Support
-
-class MockCaptionViewModel: ObservableObject, CaptionViewModelProtocol {
-    @Published var captionHistory: [CaptionEntry] = [
-        CaptionEntry(text: "Welcome to Livcap, the real-time live captioning application for macOS.", confidence: 0.95),
-        CaptionEntry(text: "This app captures audio from your microphone and system audio sources.", confidence: 0.92),
-        CaptionEntry(text: "Speech recognition is powered by Apple's advanced Speech framework.", confidence: 0.88)
-    ]
-    
-    @Published var currentTranscription: String = "This is a sample of real-time transcription text as it appears during live captioning"
-}
-
-
-
-#Preview("Light Mode") {
-    CaptionContentView(
-        captionViewModel: MockCaptionViewModel(),
-        hasShownFirstContentAnimation: .constant(true),
-        firstContentAnimationOffset: .constant(0),
-        firstContentAnimationOpacity: .constant(1.0)
-    )
-    .frame(width: 600, height: 200)
-    .background(Color.gray.opacity(0.1))
-    .preferredColorScheme(.light)
-}
-
-#Preview("Dark Mode") {
-    CaptionContentView(
-        captionViewModel: MockCaptionViewModel(),
-        hasShownFirstContentAnimation: .constant(true),
-        firstContentAnimationOffset: .constant(0),
-        firstContentAnimationOpacity: .constant(1.0)
-    )
-    .frame(width: 600, height: 400)
-    .background(Color.gray.opacity(0.1))
-    .preferredColorScheme(.dark)
-}
-
-// MARK: - Scroll Helper
-
-struct ScrollOffsetPreferenceKey: PreferenceKey {
-    static var defaultValue: CGPoint = .zero
-    static func reduce(value: inout CGPoint, nextValue: () -> CGPoint) {
-        value = nextValue()
-    }
-}
-
-struct ContentSizePreferenceKey: PreferenceKey {
-    static var defaultValue: CGSize = .zero
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
-        value = nextValue()
-    }
-}
-
