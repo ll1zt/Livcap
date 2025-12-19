@@ -78,4 +78,11 @@ extension String {
         
         return sentences
     }
+    
+    /// Check if the string ends with a sentence terminator
+    var hasEndingPunctuation: Bool {
+        let terminators: Set<Character> = [".", "?", "!", "。", "？", "！"]
+        guard let lastChar = self.trimmingCharacters(in: .whitespacesAndNewlines).last else { return false }
+        return terminators.contains(lastChar)
+    }
 }
