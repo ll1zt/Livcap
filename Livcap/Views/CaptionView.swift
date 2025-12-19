@@ -147,8 +147,8 @@ struct CaptionView: View {
             Divider()
             
             HStack {
-                Text("Translation:").font(.headline)
-                Picker("Target Language", selection: $captionViewModel.targetLanguageCode) {
+                Text("Target Language:").font(.headline)
+                Picker("", selection: $captionViewModel.targetLanguageCode) {
                     Text("Chinese").tag("zh-Hans")
                     Text("English").tag("en")
                     Text("Spanish").tag("es")
@@ -157,6 +157,7 @@ struct CaptionView: View {
                 }
                 .pickerStyle(MenuPickerStyle())
                 .frame(width: 120)
+                // Force labels to be visible in some contexts or just rely on the selection showing
             }
         }
         .padding(20)
