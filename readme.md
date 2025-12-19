@@ -1,229 +1,77 @@
-
-![Frame 1](https://github.com/user-attachments/assets/2146ec4c-28a3-431e-89f8-7cf505e40066)
-
-
 # Livcap
 
+[![macOS Version](https://img.shields.io/badge/macOS-15.0+-red?style=for-the-badge&logo=apple&logoColor=white)](https://www.apple.com/macos/) [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
-A live caption app for macOS. 
->Privacy first, light weight, friendly user experience for macOS users.
->What happens on your device, stays on your device. 
+**Livcap 是一款专为 macOS 设计的隐私优先、轻量级实时字幕与翻译工具。**
 
+它不仅能将系统音频实时转录为文字，现在更引入了实时翻译功能和多引擎支持。无论是观看外语视频、参加在线会议，还是日常听力辅助，Livcap 都能提供流畅、无干扰的体验。
 
-[![App Store](https://img.shields.io/badge/App%20Store-Available%20Now-blue?style=for-the-badge&logo=apple&logoColor=white)](https://apps.apple.com/us/app/livcap/id6748108138?mt=12)  [![macOS Version](https://img.shields.io/badge/macOS-15.0+-red?style=for-the-badge&logo=apple&logoColor=white)](https://www.apple.com/macos/) [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
+> **Privacy First**: What happens on your device, stays on your device.
 
-[<img width="156" height="40" alt="image" src="https://github.com/user-attachments/assets/60ab5719-729a-4f1f-9523-33c2c5b28b0d" />](https://apps.apple.com/us/app/livcap/id6748108138?mt=12)
+---
 
+## ✨ 核心特性 (Key Features)
 
-## Highlights  
+### 🚀 双引擎架构 (Dual Engine Core)
+Livcap 现在支持多种语音识别后端，您可以根据需求灵活切换：
+*   **Native Engine**: 基于 Apple `SFSpeechRecognizer`，极致轻量，无需联网，零资源消耗。
+*   **WhisperLive (WLK) 支持** `NEW`: 引入了对 WhisperLive 协议的支持，提供更高精度的识别能力，并支持基于标点的智能断句，让长段语音更易于阅读。
 
-- **Privacy First** – No cloud, no analytics, no ads, no internet required, and no screen capture access.  
-- **Lightweight & Fast** – Runs efficiently, with up to **1.7× faster word-level performance, 10% latency reduce** compared to default live caption.  
-- **Minimalist Design** – One-click on/off, no distractions. Less is more.  
-- **Open Source** – Free and transparent.  
+### 🌍 实时翻译 (Live Translation) `NEW`
+打破语言障碍，Livcap 现在内置视图驱动的端侧翻译功能（View-driven on-device translation）。
+*   **隐私安全**: 基于 Apple 原生翻译框架，所有处理均在本地完成。
+*   **智能配置**: 支持源语言配置，避免烦人的自动检测弹窗。
 
+### 🎨 全新 UI 体验 (Refined UX)
+我们在 `master` 分支中彻底重构了界面交互：
+*   **稳定滚动**: 采用全新的 `VStack` + `ScrollViewReader` 架构，彻底解决了字幕滚动跳动和边缘裁剪问题。
+*   **视觉优化**: 回归纯粹的无边框窗口模式（True Borderless），统一了背景透明度，增加了历史记录与实时字幕的视觉分隔线。
+*   **智能排版**: 针对 WLK 引擎输出的文本，自动执行基于标点的句子分割，阅读体验更佳。
 
+### 🛡️ 隐私至上 (Privacy First)
+*   **0 数据上传**: 没有云端服务，没有分析埋点。
+*   **无侵入录制**: 使用 CoreAudio Tap 直接捕获系统音频，无需授予屏幕录制权限。
 
+---
 
-https://github.com/user-attachments/assets/2946aa64-c8ba-4af0-9569-295471312eeb
+## 🛠️ 技术概览 (Technical Overview)
 
+Livcap 使用 Swift 原生开发，旨在榨干 macOS 的每一分性能：
 
+*   **架构**: SwiftUI + Combine
+*   **音频处理**: CoreAudio Tap (无需 ScreenCaptureKit)
+*   **识别引擎**: 
+    *   Apple Speech Framework (SFSpeechRecognizer)
+    *   WhisperLive (WebSocket based)
+*   **性能**: 
+    *   通过单次推理（Single-pass inference）和智能降采样（48kHz -> 16kHz），实现了比原生 Live Caption 快 **1.7x** 的字级响应速度。
+    *   **VAD (Voice Activity Detection)**: 基于静音检测的资源调度，无声时自动休眠。
 
+---
 
+## 📥 安装与使用
 
-https://github.com/user-attachments/assets/c24fd7d4-b4e5-4843-ab81-db704b5dee30
+### 系统要求
+*   macOS 15.0 或更高版本
 
+### 权限设置
+首次运行时，App 需要以下权限：
+1.  **麦克风权限**: 用于捕获系统音频（通过虚拟音频设备或 Loopback）。
+2.  **网络权限**: 如果使用 WhisperLive 引擎，需要允许本地或远程网络连接。
 
+---
 
+## 📝 更新日志 (What's New in Master)
 
-https://github.com/user-attachments/assets/cbb2e8f6-a85c-4cce-ac33-6c737c29d9da
+*   **Feat**: 新增实时翻译功能，支持源语言手动配置。
+*   **Feat**: 集成 WhisperLive (WLK) 引擎，支持 WebSocket 流式传输。
+*   **Feat**: 实现基于标点符号（中/英）的智能断句算法。
+*   **Refactor**: 重写字幕滚动逻辑，分离历史记录与实时缓冲区，解决重影和抖动。
+*   **Style**: 优化目标语言选择器和引擎状态标签的显示逻辑。
+*   **Fix**: 修复了 `WhisperLiveEngine` 中的文本重复堆积问题。
 
+---
 
-https://github.com/user-attachments/assets/2c438390-cc63-4c1e-a630-d1eb66276eed
+## 📄 License
 
-
-
-## Released Notes
-🎉 **v1.0 Now Available on the App Store!**
-
-[Download Livcap from the Mac App Store](https://apps.apple.com/us/app/livcap/id6748108138?mt=12) 
-
-
-
-## Development Introduction
-
-### How good performance is Livcap? 
-
-
-**Livcap outperforms macOS's native Live Caption with significant improvements:**
-
-✅ **1.7x faster word-level lead rate**  
-✅ **10% lower latency**  
-✅ **More efficient processing with better resource utilization**
-
-> See detailed comparison benchmarks in [`livcapComparision.md`](livcapComparision.md)
-
-##### Technical Approach
-
-Our performance gains come from three key optimizations:
-
-🎯 **Single-pass inference** - Uses one SFSpeechRecognizer call instead of multiple inferences observed in native Live Caption
-
-⚡ **Smart downsampling** - Converts audio from 48kHz to 16kHz before processing, maintaining quality while reducing computational overhead
-
-🔇 **VAD-based silence skipping** - Voice Activity Detection prevents unnecessary processing during silent periods, saving resources and improving responsiveness 
-
-
-### Why is Livcap Privacy-First?
-
-**Complete local processing with zero external dependencies:**
-
-🔒 **No cloud services** - Built entirely on Apple's native SFSpeechRecognizer framework, ensuring all speech processing happens locally on your device
-
-🎵 **Direct audio access** - Uses CoreAudio Tap to capture system audio directly from the buffer, eliminating the need for ScreenCaptureKit or screen recording permissions
-
-🛡️ **Zero data transmission** - Your conversations never leave your Mac - no servers, no analytics, no tracking 
-
-
-
-
-
-# Development 
-
-
-
-
-<details>
-<summary>Development History</summary>
-
-
-
-## History Highlight
-- Compare the whisper.cpp and built-in SFSpeechRecognizer. 
-- 3 Approaches audio arch: 
-  - VAD-Based Silence Detection
-  - 5-Second Fixed Sliding Windows  
-  - 30-Second WhisperLive-Inspired Buffer
-
-
-## Permission issue:
-`tccutil reset All com.xxx.xx`
-
-## Current Implementation:
-Based on SFSpeechRecognizer from the apple built-in framework. 
-
-## 3 Approaches Considerations History
-
-<details>
-<summary>Approach 1: VAD-Based Silence Detection ✅ **Most Reliable**</summary>
-
-**Files:** `BufferManager.swift`, `VADProcessor.swift`, `EnhancedVAD.swift`
-
-**How it works:**
-- Accumulates speech until 3 consecutive silence frames
-- Triggers inference on speech end or 15s maximum
-- RMS threshold (0.01) with asymmetric hysteresis
-
-**Characteristics:** Event-driven, variable buffer, speech-only segments
-
-**Status:** ✅ Best balance of quality and usability
-
-**Limitations:** Variable latency, potential word cutoff, VAD tuning needed
-</details>
-
-<details>
-<summary>Approach 2: 5-Second Sliding Windows ❌ **Word-Level Chaos**</summary>
-
-**Files:** `ContinuousStreamManager.swift`, `TranscriptionStabilizationManager.swift`
-
-**How it works:**
-- 5s sliding window with 1s stride (4s overlap)
-- LocalAgreement algorithm for word-level stabilization
-- Temporal overlap analysis for conflicts
-
-**Characteristics:** Fixed 1s intervals, 5s buffer, word-level matching
-
-**Status:** ❌ Overlap analysis creates transcription instability
-
-**Limitations:** Complex word matching, frequent text changes, poor readability
-</details>
-
-<details>
-<summary>Approach 3: 30-Second WhisperLive ❌ **High Latency**</summary>
-
-**Files:** `WhisperLiveContinuousManager.swift`, `WhisperLiveAudioBuffer.swift`
-
-**How it works:**
-- Continuous 30s audio buffer
-- 1s inference intervals with smart trimming
-- Pre-inference VAD for speech extraction
-
-**Characteristics:** Fixed 1s intervals, 30s context, maximum Whisper context
-
-**Status:** ❌ >2s latency unsuitable for real-time
-
-**Limitations:** Excessive latency, high overhead, memory intensive
-</details>
-
-## Current Conclusions
-
-After extensive testing of all three approaches:
-
-1. **Approach 1 (VAD-Based)** is currently the most practical solution, providing the best balance of quality and usability despite variable latency.
-
-2. **Approach 2 (5s Sliding)** suffers from word-level chaos due to complex overlap analysis, making transcriptions unstable and hard to read.
-
-3. **Approach 3 (30s WhisperLive)** provides excellent context but has unacceptable latency (>2s) for real-time applications.
-
-<details>
-<summary>Comparison Chart</summary>
-
-| Aspect | Approach 1: VAD-Based | Approach 2: 5s Sliding | Approach 3: 30s WhisperLive |
-|--------|----------------------|------------------------|---------------------------|
-| **Trigger** | Silence detection | Fixed 1s intervals | Fixed 1s intervals |
-| **Buffer Size** | Variable (up to 15s) | Fixed 5s sliding | Variable (0-30s) |
-| **Overlap** | None | 4s temporal overlap | Continuous context |
-| **Latency** | Variable (silence-dependent) | Predictable 1s | Predictable 1s |
-| **Context** | Speech segments only | 5s windows | Maximum 30s context |
-| **Stabilization** | None | LocalAgreement | Pre-inference VAD |
-
-</details>
-</details>
-
-# Contributing
-
-We welcome contributions! Please read our [Contributing Guidelines](CONTRIBUTION.md) before submitting PRs.
-
-**Key Requirements:**
-- Privacy first (no data collection/network features)
-- Lightweight performance (maintain efficiency) 
-- Simple UI design (minimal interface)
-- Follow PR template with motivation, code summary, AI assistance docs, and demo(optional)
-
-# Future Work
-
-### Isuse Solve: 
-`invalid display identifier 37D8832A-2D66-02CA-B9F7-8F30A301B230` when happend at the monitor changing. 
-
-- [ ] Compare new API SpeechAnalyzer when macOS 26 is released (non-beta). Nov 2025.
-- [ ] Implement MLX whisper and compare performance. Oct 2025.
-   - [ ] Add KV cache support. 
-   - [ ] Tokenizer support. 
-   - [ ] Quantization support for speed up 
-- [ ] Explore hybrid approaches combining the best aspects of each method
-- [ ] Investigate adaptive buffer sizing based on speech patterns
-- [ ] Optimize VAD parameters for different acoustic environments
-
-
-## Technical Notes
-
-MLX-Swift only supports safetensors files. Use `Utilities/convert.py` to convert .pt files to .safetensors format.
-
-**Required Files:**
-```
-Livcap/CoreWhisperCpp/ggml-base.en.bin
-Livcap/CoreWhisperCpp/ggml-tiny.en.bin
-Livcap/CoreWhisperCpp/ggml-base.en-encoder.mlmodelc
-Livcap/CoreWhisperCpp/ggml-tiny.en-encoder.mlmodelc
-Livcap/CoreWhisperCpp/whisper.xcframework
-```
+MIT License. See [LICENSE](LICENSE) file for details.
