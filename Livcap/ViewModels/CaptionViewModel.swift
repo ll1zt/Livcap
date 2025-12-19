@@ -22,12 +22,14 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
     // MARK: - Constants
     private let engineModeKey = "speechEngineMode"
     private let wlkAddressKey = "wlkServerAddress"
+    private let targetLangKey = "translationTargetLanguage"
     
     // MARK: - Published Properties for UI
     @Published private(set) var isRecording = false
     @Published var statusText: String = "Ready to record"
     @Published var engineMode: SpeechEngineMode
     @Published var wlkServerAddress: String
+    @Published var targetLanguageCode: String
     
     // Direct boolean flags
     var isMicrophoneEnabled: Bool { audioCoordinator.isMicrophoneEnabled }
@@ -59,6 +61,7 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
         let savedModeString = UserDefaults.standard.string(forKey: engineModeKey) ?? SpeechEngineMode.appleNative.rawValue
         self.engineMode = SpeechEngineMode(rawValue: savedModeString) ?? .appleNative
         self.wlkServerAddress = UserDefaults.standard.string(forKey: wlkAddressKey) ?? "ws://localhost:8000/asr"
+        self.targetLanguageCode = UserDefaults.standard.string(forKey: targetLangKey) ?? "zh-Hans"
         
         // 2. Initialize with correct engine
         handleEngineModeChange(self.engineMode)
@@ -104,6 +107,14 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
                 if self.engineMode == .whisperLive {
                     self.handleEngineModeChange(.whisperLive)
                 }
+            }
+            .store(in: &cancellables)
+            
+        // Observe language changes
+        $targetLanguageCode
+            .dropFirst()
+            .sink { [weak self] newCode in
+                UserDefaults.standard.set(newCode, forKey: self?.targetLangKey ?? "")
             }
             .store(in: &cancellables)
     }
@@ -177,5 +188,23 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
     
     func clearCaptions() {
         speechProcessor.clearCaptions()
+    }
+    
+    // MARK: - Translation Updates
+    
+    func updateTranslation(for entryId: UUID, with translation: String) {
+        // We need to access the underlying engine's history. 
+        // Since we can't directly mutate the engine's property from here safely without a specific API,
+        // we might need to rely on the engine exposing a mutation method or the processor doing it.
+        // However, given our architecture, the `captionHistory` is a read-only computed property from SpeechProcessor -> Engine.
+        
+        // Ideally, the Engine should handle data mutation.
+        // Let's forward this request to the SpeechProcessor, which forwards to the Engine.
+        // For now, to keep it simple and since we are in MVP phase, we might need to cast or extend the protocol.
+        
+        // Let's do a safe cast to WhisperLiveEngine or implement a protocol method.
+        // Option A: Add `updateTranslation` to SpeechEngine protocol (Cleanest)
+        
+        speechProcessor.updateTranslation(for: entryId, with: translation)
     }
 }

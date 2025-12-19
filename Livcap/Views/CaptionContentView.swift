@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Translation
 
 struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
     @ObservedObject var captionViewModel: ViewModel
@@ -33,26 +34,12 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
                             let entry = captionViewModel.captionHistory[index]
                             let isFirstContent = index == 0 && captionViewModel.currentTranscription.isEmpty
                             
-                            VStack(alignment: .leading, spacing: 4) {
-                                if let speaker = entry.speakerId, speaker != "Native" {
-                                    Text("Speaker \(speaker)")
-                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                        .foregroundColor(.secondary)
-                                        .padding(.horizontal, 4)
-                                        .background(Capsule().fill(Color.secondary.opacity(0.2)))
-                                }
-                                
-                                Text(entry.text)
-                                    .font(.system(size: 22, weight: .medium, design: .rounded))
-                                    .foregroundColor(.primary)
-                                    .lineSpacing(7)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 1)
-                            .offset(y: isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOffset : 0)
-                            .opacity(isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOpacity : 1.0)
-                            .id(entry.id)
+                            CaptionEntryView(entry: entry, viewModel: captionViewModel)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 1)
+                                .offset(y: isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOffset : 0)
+                                .opacity(isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOpacity : 1.0)
+                                .id(entry.id)
                         }
                         
                         // Current transcription
@@ -162,5 +149,80 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
             firstContentAnimationOpacity = 1.0
         }
         hasShownFirstContentAnimation = true
+    }
+}
+
+struct CaptionEntryView<ViewModel: CaptionViewModelProtocol>: View {
+    let entry: CaptionEntry
+    @ObservedObject var viewModel: ViewModel
+    
+    // Apple Translation State
+    @State private var translationConfig: TranslationSession.Configuration?
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let speaker = entry.speakerId, speaker != "Native" {
+                Text("Speaker \(speaker)")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 4)
+                    .background(Capsule().fill(Color.secondary.opacity(0.2)))
+            }
+            
+            Text(entry.text)
+                .font(.system(size: 22, weight: .medium, design: .rounded))
+                .foregroundColor(.primary)
+                .lineSpacing(7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            
+            // Translation display
+            if let translation = entry.translation {
+                Text(translation)
+                    .font(.system(size: 18, weight: .regular, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .lineSpacing(5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 2)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .onAppear {
+            triggerTranslationIfNeeded()
+        }
+        .onChange(of: entry.text) { _ in
+            triggerTranslationIfNeeded()
+        }
+        // Use Apple Translation API (macOS 15+)
+        .translationTask(translationConfig) { session in
+            do {
+                let response = try await session.translate(entry.text)
+                // Safely update ViewModel via MainActor
+                if let viewModel = viewModel as? CaptionViewModel {
+                    viewModel.updateTranslation(for: entry.id, with: response.targetText)
+                }
+            } catch {
+                print("Translation error: \(error)")
+            }
+        }
+    }
+    
+    private func triggerTranslationIfNeeded() {
+        // Only translate if translation is missing and we have text
+        // Also verify we are on macOS 15+
+        guard entry.translation == nil, !entry.text.isEmpty else { return }
+        
+        if #available(macOS 15.0, *) {
+            // Read target language from ViewModel if possible, or default
+            // Since ViewModel is generic protocol, we need to cast or add prop to protocol
+            var targetLocale: Locale.Language? = nil
+            
+            if let vm = viewModel as? CaptionViewModel {
+                targetLocale = Locale.Language(identifier: vm.targetLanguageCode)
+            }
+            
+            // Create configuration to trigger the task
+            // Setting a new configuration instance triggers the .translationTask
+            self.translationConfig = TranslationSession.Configuration(target: targetLocale)
+        }
     }
 }
