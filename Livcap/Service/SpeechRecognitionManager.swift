@@ -406,6 +406,19 @@ final class SpeechRecognitionManager: ObservableObject, SpeechEngine {
             self.logger.info("🗑️ CLEARED ALL CAPTIONS")
         }
     }
+    
+    func updateTranslation(for entryId: UUID, with translation: String) {
+        // Native implementation does not support translation yet, 
+        // or it could support it if we want to unify the logic.
+        // For now, we update history if found.
+        Task { @MainActor in
+            if let index = self.captionHistory.firstIndex(where: { $0.id == entryId }) {
+                var updatedEntry = self.captionHistory[index]
+                updatedEntry.translation = translation
+                self.captionHistory[index] = updatedEntry
+            }
+        }
+    }
 }
 
 // MARK: - Error Types

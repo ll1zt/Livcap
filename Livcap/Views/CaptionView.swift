@@ -143,6 +143,21 @@ struct CaptionView: View {
                     TextField("ws://...", text: $captionViewModel.wlkServerAddress).textFieldStyle(RoundedBorderTextFieldStyle()).font(.system(.body, design: .monospaced))
                 }
             }
+            
+            Divider()
+            
+            HStack {
+                Text("Translation:").font(.headline)
+                Picker("Target Language", selection: $captionViewModel.targetLanguageCode) {
+                    Text("Chinese").tag("zh-Hans")
+                    Text("English").tag("en")
+                    Text("Spanish").tag("es")
+                    Text("Japanese").tag("ja")
+                    Text("French").tag("fr")
+                }
+                .pickerStyle(MenuPickerStyle())
+                .frame(width: 120)
+            }
         }
         .padding(20)
         .background(Color.backgroundColor.opacity(0.95))

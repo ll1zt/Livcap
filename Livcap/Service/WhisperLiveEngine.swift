@@ -86,6 +86,16 @@ final class WhisperLiveEngine: NSObject, SpeechEngine, URLSessionWebSocketDelega
         }
     }
     
+    func updateTranslation(for entryId: UUID, with translation: String) {
+        Task { @MainActor in
+            if let index = self.captionHistory.firstIndex(where: { $0.id == entryId }) {
+                var updatedEntry = self.captionHistory[index]
+                updatedEntry.translation = translation
+                self.captionHistory[index] = updatedEntry
+            }
+        }
+    }
+    
     // MARK: - WebSocket Handling
     
     private func receiveMessage() {
@@ -164,6 +174,7 @@ final class WhisperLiveEngine: NSObject, SpeechEngine, URLSessionWebSocketDelega
                     addedNewSentence = true
                     self.speechEventsContinuation?.yield(.sentenceFinalized(segment))
                     logger.info("📝 FINALIZED NEW SEGMENT: \(segment)")
+                    
                 }
             }
         }

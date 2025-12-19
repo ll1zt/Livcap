@@ -24,6 +24,7 @@ protocol SpeechEngine: ObservableObject {
     func stopRecording()
     func processAudioFrame(_ audioFrame: AudioFrameWithVAD)
     func clearCaptions()
+    func updateTranslation(for entryId: UUID, with translation: String)
     
     func speechEvents() -> AsyncStream<SpeechEvent>
 }

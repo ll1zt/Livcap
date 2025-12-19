@@ -117,4 +117,9 @@ final class SpeechProcessor: ObservableObject {
         objectWillChange.send()
         logger.info("🗑️ CLEARED ALL CAPTIONS")
     }
+    
+    func updateTranslation(for entryId: UUID, with translation: String) {
+        engine.updateTranslation(for: entryId, with: translation)
+        objectWillChange.send()
+    }
 }
