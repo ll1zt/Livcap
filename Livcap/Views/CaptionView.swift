@@ -147,6 +147,20 @@ struct CaptionView: View {
             Divider()
             
             HStack {
+                Text("Source Language:").font(.headline)
+                Picker("", selection: $captionViewModel.sourceLanguageCode) {
+                    Text("Auto Detect").tag("auto")
+                    Text("English").tag("en")
+                    Text("Chinese").tag("zh-Hans")
+                    Text("Japanese").tag("ja")
+                    Text("Spanish").tag("es")
+                    Text("French").tag("fr")
+                }
+                .pickerStyle(MenuPickerStyle())
+                .frame(width: 120)
+            }
+            
+            HStack {
                 Text("Target Language:").font(.headline)
                 Picker("", selection: $captionViewModel.targetLanguageCode) {
                     Text("Chinese").tag("zh-Hans")

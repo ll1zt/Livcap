@@ -237,14 +237,18 @@ struct CaptionEntryView<ViewModel: CaptionViewModelProtocol>: View {
             // Read target language from ViewModel if possible, or default
             // Since ViewModel is generic protocol, we need to cast or add prop to protocol
             var targetLocale: Locale.Language? = nil
+            var sourceLocale: Locale.Language? = nil
             
             if let vm = viewModel as? CaptionViewModel {
                 targetLocale = Locale.Language(identifier: vm.targetLanguageCode)
+                if vm.sourceLanguageCode != "auto" {
+                    sourceLocale = Locale.Language(identifier: vm.sourceLanguageCode)
+                }
             }
             
             // Create configuration to trigger the task
             // Setting a new configuration instance triggers the .translationTask
-            self.translationConfig = TranslationSession.Configuration(target: targetLocale)
+            self.translationConfig = TranslationSession.Configuration(source: sourceLocale, target: targetLocale)
         }
     }
 }

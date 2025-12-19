@@ -23,6 +23,7 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
     private let engineModeKey = "speechEngineMode"
     private let wlkAddressKey = "wlkServerAddress"
     private let targetLangKey = "translationTargetLanguage"
+    private let sourceLangKey = "translationSourceLanguage"
     
     // MARK: - Published Properties for UI
     @Published private(set) var isRecording = false
@@ -30,6 +31,7 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
     @Published var engineMode: SpeechEngineMode
     @Published var wlkServerAddress: String
     @Published var targetLanguageCode: String
+    @Published var sourceLanguageCode: String // "auto" or language code
     
     // Direct boolean flags
     var isMicrophoneEnabled: Bool { audioCoordinator.isMicrophoneEnabled }
@@ -62,6 +64,7 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
         self.engineMode = SpeechEngineMode(rawValue: savedModeString) ?? .appleNative
         self.wlkServerAddress = UserDefaults.standard.string(forKey: wlkAddressKey) ?? "ws://localhost:8000/asr"
         self.targetLanguageCode = UserDefaults.standard.string(forKey: targetLangKey) ?? "zh-Hans"
+        self.sourceLanguageCode = UserDefaults.standard.string(forKey: sourceLangKey) ?? "auto"
         
         // 2. Initialize with correct engine
         handleEngineModeChange(self.engineMode)
@@ -115,6 +118,13 @@ final class CaptionViewModel: ObservableObject, CaptionViewModelProtocol {
             .dropFirst()
             .sink { [weak self] newCode in
                 UserDefaults.standard.set(newCode, forKey: self?.targetLangKey ?? "")
+            }
+            .store(in: &cancellables)
+            
+        $sourceLanguageCode
+            .dropFirst()
+            .sink { [weak self] newCode in
+                UserDefaults.standard.set(newCode, forKey: self?.sourceLangKey ?? "")
             }
             .store(in: &cancellables)
     }
