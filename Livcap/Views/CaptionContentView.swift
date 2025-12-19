@@ -22,99 +22,103 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
     
     var body: some View {
         ScrollViewReader { proxy in
-            ZStack(alignment: .trailing) {
-                ScrollView(showsIndicators: false) {
-                    // 切换为 VStack 以增强滚动定位的可靠性
-                    VStack(alignment: .leading, spacing: 8) {
-                        // 1. 顶部安全占位符
-                        Spacer().frame(height: 50)
-                        
-                        // Caption history
-                        ForEach(captionViewModel.captionHistory.indices, id: \.self) { index in
-                            let entry = captionViewModel.captionHistory[index]
-                            let isFirstContent = index == 0 && captionViewModel.currentTranscription.isEmpty
+            // NEW LAYOUT: VStack for Top History + Bottom Fixed Panel
+            VStack(spacing: 0) {
+                // 1. History Scroll Area (Top)
+                ZStack(alignment: .trailing) {
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            // 1. Top Safe Area
+                            Spacer().frame(height: 50)
                             
-                            CaptionEntryView(entry: entry, viewModel: captionViewModel)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 1)
-                                .offset(y: isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOffset : 0)
-                                .opacity(isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOpacity : 1.0)
-                                .id(entry.id)
-                        }
-                        
-                        // Current transcription
-                        if !captionViewModel.currentTranscription.isEmpty {
-                            let isFirstContent = captionViewModel.captionHistory.isEmpty
+                            // Caption history
+                            ForEach(captionViewModel.captionHistory.indices, id: \.self) { index in
+                                let entry = captionViewModel.captionHistory[index]
+                                let isFirstContent = index == 0 && captionViewModel.currentTranscription.isEmpty
+                                
+                                CaptionEntryView(entry: entry, viewModel: captionViewModel)
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 1)
+                                    .offset(y: isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOffset : 0)
+                                    .opacity(isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOpacity : 1.0)
+                                    .id(entry.id)
+                            }
                             
-                            Text(captionViewModel.currentTranscription + "...")
-                                .font(.system(size: 22, weight: .medium, design: .rounded))
-                                .foregroundColor(.primary)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 1)
-                                .lineSpacing(7)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .id("currentTranscription")
-                                .offset(y: isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOffset : 0)
-                                .opacity(isFirstContent && !hasShownFirstContentAnimation ? firstContentAnimationOpacity : 1.0)
+                            // 2. Bottom Anchor
+                            Color.clear
+                                .frame(height: 10)
+                                .id("bottomAnchor")
                         }
-                        
-                        // 2. 底部锚点占位符
-                        Color.clear
-                            .frame(height: 40)
-                            .id("bottomAnchor")
+                        .padding(.horizontal, 16)
+                        .background(
+                            GeometryReader { geo -> Color in
+                                DispatchQueue.main.async {
+                                    let height = geo.size.height
+                                    if self.contentHeight != height {
+                                        self.contentHeight = height
+                                        // Scroll to bottom on height change
+                                        scrollToBottom(proxy: proxy)
+                                    }
+                                    self.scrollOffset = geo.frame(in: .named("scroll")).minY
+                                }
+                                return Color.clear
+                            }
+                        )
                     }
-                    .padding(.horizontal, 16)
+                    .coordinateSpace(name: "scroll")
                     .background(
                         GeometryReader { geo -> Color in
-                            DispatchQueue.main.async {
-                                let height = geo.size.height
-                                if self.contentHeight != height {
-                                    self.contentHeight = height
-                                    // 内容高度变化时（如换行），强制滚动到底部
-                                    scrollToBottom(proxy: proxy)
-                                }
-                                self.scrollOffset = geo.frame(in: .named("scroll")).minY
-                            }
+                            DispatchQueue.main.async { self.visibleHeight = geo.size.height }
                             return Color.clear
                         }
                     )
-                }
-                .coordinateSpace(name: "scroll")
-                .background(
-                    GeometryReader { geo -> Color in
-                        DispatchQueue.main.async { self.visibleHeight = geo.size.height }
-                        return Color.clear
-                    }
-                )
-                
-                // Custom Scrollbar
-                if contentHeight > visibleHeight {
-                    let thumbHeight = max(20, visibleHeight * (visibleHeight / contentHeight))
-                    let scrollRatio = visibleHeight / contentHeight
-                    let thumbOffset = -scrollOffset * scrollRatio
                     
-                    Capsule()
-                        .fill(Color.primary.opacity(0.6))
-                        .frame(width: 4, height: thumbHeight)
-                        .offset(y: max(0, min(visibleHeight - thumbHeight, thumbOffset)))
-                        .padding(.trailing, 4)
-                        .opacity(isScrolling ? 1 : 0)
-                        .animation(.easeInOut(duration: 0.2), value: isScrolling)
-                        .frame(maxHeight: .infinity, alignment: .top)
+                    // Custom Scrollbar
+                    if contentHeight > visibleHeight {
+                        let thumbHeight = max(20, visibleHeight * (visibleHeight / contentHeight))
+                        let scrollRatio = visibleHeight / contentHeight
+                        let thumbOffset = -scrollOffset * scrollRatio
+                        
+                        Capsule()
+                            .fill(Color.primary.opacity(0.6))
+                            .frame(width: 4, height: thumbHeight)
+                            .offset(y: max(0, min(visibleHeight - thumbHeight, thumbOffset)))
+                            .padding(.trailing, 4)
+                            .opacity(isScrolling ? 1 : 0)
+                            .animation(.easeInOut(duration: 0.2), value: isScrolling)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                    }
                 }
-            }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                
+                // 2. Real-time Transcription Area (Bottom)
+                if !captionViewModel.currentTranscription.isEmpty {
+                    VStack(spacing: 0) {
+                        // Separator line
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.1))
+                            .frame(height: 1)
+                            .padding(.horizontal, 20)
+                        
+                        VStack(alignment: .leading) {
+                        Text(captionViewModel.currentTranscription + "...")
+                        .font(.system(size: 22, weight: .medium, design: .rounded))
+                        .foregroundColor(.primary.opacity(0.8))
+                        .lineSpacing(7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 16)
+                        }
+                    // Ensure transition works smoothly by giving a stable identity to the container, not the text content
+                    .id("FixedBottomOverlay")
+                    }
+                    .background(.ultraThinMaterial)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            } // End of VStack (Root)
             .onChange(of: scrollOffset) { _ in
                 isScrolling = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { isScrolling = false }
-            }
-            .onChange(of: captionViewModel.currentTranscription) { _ in
-                // 实时文字变动时，即时滚动
-                if !captionViewModel.currentTranscription.isEmpty {
-                    if !hasShownFirstContentAnimation && captionViewModel.captionHistory.isEmpty {
-                        triggerFirstContentAnimation()
-                    }
-                    scrollToBottom(proxy: proxy)
-                }
             }
             .onChange(of: captionViewModel.captionHistory.count) { _ in
                 // 历史记录增加时，平滑滚动
@@ -127,6 +131,17 @@ struct CaptionContentView<ViewModel: CaptionViewModelProtocol>: View {
     }
     
     private func scrollToBottom(proxy: ScrollViewProxy, animated: Bool = false) {
+        // Smart Scrolling: Only scroll if we are near the bottom (or forced via content height change)
+        let threshold: CGFloat = 60 // Threshold to consider "at bottom"
+        let distanceToBottom = contentHeight + scrollOffset - visibleHeight
+        let isAtBottom = distanceToBottom < threshold
+        
+        // If not at bottom and this is an animated update (new message), skipping auto-scroll
+        if animated && !isAtBottom {
+            // TODO: Optional - Show "New messages" indicator
+            return
+        }
+        
         // 使用更稳健的异步调用确保布局已完成
         DispatchQueue.main.async {
             if animated {
@@ -176,15 +191,22 @@ struct CaptionEntryView<ViewModel: CaptionViewModelProtocol>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             
             // Translation display
-            if let translation = entry.translation {
-                Text(translation)
-                    .font(.system(size: 18, weight: .regular, design: .rounded))
-                    .foregroundColor(.secondary)
-                    .lineSpacing(5)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 2)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+            ZStack(alignment: .leading) {
+                if let translation = entry.translation {
+                    Text(translation)
+                        .font(.system(size: 18, weight: .regular, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .lineSpacing(5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 2)
+                        .transition(.opacity)
+                } else if !entry.text.isEmpty && entry.translation == nil {
+                    // Optional: Subtle placeholder to reserve height or show loading state
+                    // For now, let's keep it collapsed but animate the appearance smoothly
+                    Color.clear.frame(height: 0)
+                }
             }
+            .animation(.easeInOut(duration: 0.3), value: entry.translation)
         }
         .onAppear {
             triggerTranslationIfNeeded()
@@ -215,14 +237,18 @@ struct CaptionEntryView<ViewModel: CaptionViewModelProtocol>: View {
             // Read target language from ViewModel if possible, or default
             // Since ViewModel is generic protocol, we need to cast or add prop to protocol
             var targetLocale: Locale.Language? = nil
+            var sourceLocale: Locale.Language? = nil
             
             if let vm = viewModel as? CaptionViewModel {
                 targetLocale = Locale.Language(identifier: vm.targetLanguageCode)
+                if vm.sourceLanguageCode != "auto" {
+                    sourceLocale = Locale.Language(identifier: vm.sourceLanguageCode)
+                }
             }
             
             // Create configuration to trigger the task
             // Setting a new configuration instance triggers the .translationTask
-            self.translationConfig = TranslationSession.Configuration(target: targetLocale)
+            self.translationConfig = TranslationSession.Configuration(source: sourceLocale, target: targetLocale)
         }
     }
 }
