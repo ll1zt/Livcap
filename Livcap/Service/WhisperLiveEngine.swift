@@ -145,34 +145,38 @@ final class WhisperLiveEngine: NSObject, SpeechEngine, URLSessionWebSocketDelega
             guard let text = (line["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
             let speaker = line["speaker"] as? String
             
-            // 尝试在现有历史中寻找匹配（通过文本内容，WLK 暂无全局 ID）
-            // 这样可以保留 UUID，防止 UI 闪烁和滚动中断
-            if let existing = self.captionHistory.first(where: { $0.text == text }) {
-                updatedHistory.append(existing)
-            } else {
-                // 发现新句子
-                let newEntry = CaptionEntry(
-                    id: UUID(),
-                    text: text,
-                    confidence: 1.0,
-                    speakerId: speaker
-                )
-                updatedHistory.append(newEntry)
-                addedNewSentence = true
-                self.speechEventsContinuation?.yield(.sentenceFinalized(text))
-                logger.info("📝 FINALIZED NEW SENTENCE: \(text)")
+            // Split long text into sentences based on punctuation
+            let segments = text.splitByPunctuation()
+            
+            for segment in segments {
+                // Try to find match in existing history to preserve UUIDs
+                if let existing = self.captionHistory.first(where: { $0.text == segment }) {
+                    updatedHistory.append(existing)
+                } else {
+                    // New sentence segment found
+                    let newEntry = CaptionEntry(
+                        id: UUID(),
+                        text: segment,
+                        confidence: 1.0,
+                        speakerId: speaker
+                    )
+                    updatedHistory.append(newEntry)
+                    addedNewSentence = true
+                    self.speechEventsContinuation?.yield(.sentenceFinalized(segment))
+                    logger.info("📝 FINALIZED NEW SEGMENT: \(segment)")
+                }
             }
         }
         
-        // 只有当内容确实发生变化时才更新（增加/修正）
+        // Update only if content actually changed
         if addedNewSentence || updatedHistory.count != self.captionHistory.count {
             self.captionHistory = updatedHistory
             
-            // 一旦句子进入 lines (finalized)，就清空实时 buffer，防止重合显示
+            // Clear buffer once lines are finalized to prevent overlap
             self.currentTranscription = ""
         }
         
-        // 限制历史长度
+        // Limit history length
         if captionHistory.count > 100 {
             captionHistory.removeFirst(captionHistory.count - 100)
         }
